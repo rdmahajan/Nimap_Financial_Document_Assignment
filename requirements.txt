@@ -1,0 +1,13 @@
+sqlalchemy
+python-jose[cryptography]
+python-dotenv
+openai
+langchain_text_splitters
+fastapi
+uvicorn
+pydantic
+passlib[bcrypt]
+python-multipart
+faiss-cpu
+numpy
+PyPDF2
