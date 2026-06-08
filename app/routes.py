@@ -102,19 +102,24 @@ def get_document(document_id: int, db: Session = Depends(get_db)):
   return document
 
 # delete document api
+# delete document api
 @router_doc.delete("/{document_id}")
-def delete_document(document_id: int, db: Session = Depends(get_db)):
-  require_role(get_current_user(), ["Admin"])
-  document = db.query(Document).filter(Document.id == document_id).first()
-  if not document:
-    raise HTTPException(status_code=404, detail="Document not found")
-  
-  if os.path.exists(document.file_path):
-    os.remove(document.file_path)
+def delete_document(
+    document_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    require_role(current_user, ["Admin"])
+    document = db.query(Document).filter(Document.id == document_id).first()
 
-  db.delete(document)
-  db.commit()
-  return {"message": "Document deleted successfully"}
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+    if os.path.exists(document.file_path):
+        os.remove(document.file_path)
+
+    db.delete(document)
+    db.commit()
+    return {"message": "Document deleted successfully"}
 
 # search documents api
 @router_doc.get("/search/")
@@ -152,15 +157,15 @@ def index_document(document_id: int, db: Session = Depends(get_db)):
 # semantic search api
 @router_rag.post("/search")
 def semantic_search(request: SearchRequest):
-  # convert search query into embedding
-  query_embedding = get_embedding(request.query)
-  # get nearest chunks fro vector store
-  results = search(query_embedding, top_k=5)
-  # lower score means better match for L2 distance
-  return {
-    "query": request.query,
-    "results": sorted(results, key=lambda x: x["score"])
-  }
+    query_embedding = get_embedding(request.query)
+    print(f"SEARCHING doc_id={request.document_id} type={type(request.document_id)}")
+    results = search(query_embedding, top_k=3, document_id=request.document_id)
+    print(f"RESULTS COUNT: {len(results)}")
+    return {
+        "query": request.query,
+        "document_id": request.document_id,
+        "results": sorted(results, key=lambda x: x["score"])
+    }
 
 # context api
 @router_rag.get("/context/{document_id}")

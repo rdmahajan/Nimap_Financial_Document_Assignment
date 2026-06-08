@@ -40,6 +40,7 @@ class DocumentResponse(BaseModel):
 # RAG schema
 class SearchRequest(BaseModel):
     query: str
+    document_id: int | None = None
 
 # token schema
 class TokenResponse(BaseModel): 

@@ -19,15 +19,24 @@ if Path(Index_File).exists() and Path(Meta_File).exists():
     with open(Meta_File, "rb") as f:
         metadata = pickle.load(f)
 else:
-    index = faiss.IndexFlatL2(384)  # dimension of embedding
+    index = faiss.IndexFlatL2(1536)  # dimension of embedding
     metadata = []
 
-def chunk_text(text, size=500):
-  # split large text into smaller chunks for embedding
-  chunks = []
-  for i in range(0, len(text), size):
-    chunks.append(text[i:i+size])
-  return chunks
+def chunk_text(text, size=500, overlap=50):
+    chunks = []
+    step = size - overlap
+    seen = set()
+    for i in range(0, len(text), step):
+        chunk = text[i:i + size].strip()
+        if not chunk:
+            continue
+        # use first 80 chars as fingerprint — catches near-duplicates from overlap
+        fingerprint = chunk[:80]
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        chunks.append(chunk)
+    return chunks
 
 def get_embedding(txt):
   # convert text into numerical vector
@@ -56,27 +65,35 @@ def add_chunks(chunks, embeddings, document_id):
 
     save()
 
-def search(query_embedding, top_k=5):
-    # find most similar chunks
+def search(query_embedding, top_k=3, document_id=None):
     query_vector = np.array([query_embedding], dtype="float32")
-    distances, indices = index.search(query_vector, top_k)
+    
+    # when scoped, search ALL vectors so the filter isn't cut off
+    k = index.ntotal if document_id and index.ntotal > 0 else top_k
+    if k == 0:
+        return []
+
+    distances, indices = index.search(query_vector, k)
     res = []
 
     for i, score in zip(indices[0], distances[0]):
+        if i == -1:  # FAISS returns -1 for unfilled slots
+            continue
         if i < len(metadata):
-            res.append({
-                **metadata[i],
-                "score": float(score)
-        })
+            chunk = metadata[i]
+            if document_id and chunk["document_id"] != document_id:
+                continue
+            res.append({**chunk, "score": float(score)})
+            if len(res) == top_k:
+                break
+
     return res
 
 def extract_text_from_pdf(file_path):
-  # read all pages & combine their text
-  reader = PdfReader(file_path)
-  text = ""
-
-  for page in reader.pages:
-    page_text = page.extract_text()
-    if page_text:
-      text += page_text + "\n"
+    reader = PdfReader(file_path)
+    text = ""
+    for page in reader.pages:
+        page_text = page.extract_text()
+        if page_text:
+            text += page_text + "\n"
     return text
